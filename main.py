@@ -169,7 +169,7 @@ def main() -> None:
         st.dataframe(
             key=f"table_{st.session_state.get('table_idx', 0)}",
             data=df,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
             height=500,
             selection_mode="single-row",
@@ -213,7 +213,7 @@ def main() -> None:
             pydeck_obj=deck,
             selection_mode="single-object",
             on_select=on_map_select,
-            use_container_width=True,
+            width="stretch",
         )
 
     # Show the details of the selected table row or map point
