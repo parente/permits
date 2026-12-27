@@ -101,7 +101,7 @@ def on_filter_change() -> None:
 
 
 def main() -> None:
-    st.set_page_config(layout="wide")
+    st.set_page_config(page_title="Durham, NC Permits", layout="wide")
     st.title("Durham, NC Permits")
 
     a, b, c, d = st.columns(4)
@@ -109,7 +109,7 @@ def main() -> None:
     # Filter the ArcGIS query by a date range
     utcnow = datetime.now(UTC)
     date_range = a.date_input(
-        label="Date Issued",
+        label="Date issued",
         key="date_range",
         bind="query-params",
         min_value=datetime(2007, 1, 1),
@@ -136,7 +136,7 @@ def main() -> None:
     # Show additional filters for permit type, activity, and comment/description text
     with b:
         bld_type = st.pills(
-            "Type",
+            "Building type",
             key="bld_type",
             bind="query-params",
             options=df.TYPE.drop_duplicates().sort_values(),
@@ -154,7 +154,7 @@ def main() -> None:
         )
     with d:
         text = st.text_input(
-            "Text",
+            "Search text",
             key="text",
             bind="query-params",
             placeholder="Filter by description or comment text",
@@ -182,6 +182,7 @@ def main() -> None:
             height=500,
             selection_mode="single-row",
             on_select=on_table_select,
+            alt="Table of matching Durham building permits",
         )
 
     # Calculate bounds-based zoom for the table selected subset only
@@ -231,6 +232,7 @@ def main() -> None:
             selection_mode="single-object",
             on_select=on_map_select,
             width="stretch",
+            alt="Map of matching Durham building permit locations",
         )
 
     # Show the details of the selected table row or map point in a right-side drawer
