@@ -135,12 +135,12 @@ def main() -> None:
 
     # Show additional filters for permit type, activity, and comment/description text
     with b:
-        bld_type = st.multiselect(
+        bld_type = st.pills(
             "Type",
             key="bld_type",
             bind="query-params",
-            placeholder="Filter by building type",
             options=df.TYPE.drop_duplicates().sort_values(),
+            selection_mode="multi",
             on_change=on_filter_change,
         )
     with c:
@@ -233,11 +233,15 @@ def main() -> None:
             width="stretch",
         )
 
-    # Show the details of the selected table row or map point
+    # Show the details of the selected table row or map point in a right-side drawer
     if "selected_df" in st.session_state:
-        st.table(st.session_state.selected_df.T.astype(str))
-    else:
-        st.markdown("_No row or point selected_")
+        show_permit_details(st.session_state.selected_df)
+
+
+@st.dialog("Permit details", position="right")
+def show_permit_details(selected_df: pd.DataFrame) -> None:
+    """Displays the selected permit's fields in a side drawer."""
+    st.table(selected_df.T.astype(str))
 
 
 if __name__ == "__main__":
