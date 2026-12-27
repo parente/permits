@@ -5,7 +5,7 @@ data source details.
 """
 
 import math
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
 
 import pandas as pd
 import pydeck as pdk
@@ -15,7 +15,7 @@ import streamlit as st
 
 @st.cache_data(ttl=3600)
 def query(
-    date_range: tuple[datetime, datetime],
+    date_range: tuple[date, date],
     max_per_page: int = 2000,
     max_pages: int = 100,
 ) -> pd.DataFrame:
@@ -60,14 +60,14 @@ def query(
     )
 
 
-def reset_table():
+def reset_table() -> None:
     """Clears a table selection by generating a new table ID.
 
     There's no other way at present to clear a table selection in Streamlit."""
     st.session_state.table_idx = st.session_state.get("table_idx", 0) + 1
 
 
-def on_table_select():
+def on_table_select() -> None:
     """Updates the selected dataframe row in state when a table row is selected."""
     df = st.session_state.df
     key = f"table_{st.session_state.get('table_idx', 0)}"
@@ -78,7 +78,7 @@ def on_table_select():
         del st.session_state.selected_df
 
 
-def on_map_select():
+def on_map_select() -> None:
     """Clears the table selection and updates the selected dataframe row in state when a map point
     is selected."""
     reset_table()
@@ -91,7 +91,7 @@ def on_map_select():
         del st.session_state.selected_df
 
 
-def on_filter_change():
+def on_filter_change() -> None:
     """Clears all table and map selections when any of the initial filters change."""
     reset_table()
     if "df" in st.session_state:
@@ -100,7 +100,7 @@ def on_filter_change():
         del st.session_state.selected_df
 
 
-def main():
+def main() -> None:
     st.set_page_config(layout="wide")
     st.title("Durham, NC Permits")
 
@@ -117,10 +117,14 @@ def main():
     )
 
     # Use today's date for the upper bound if one is not selected
-    if len(date_range) < 2:
-        date_range = (date_range[0], utcnow.date())
+    if len(date_range) == 2:
+        start_date, end_date = date_range
+    elif len(date_range) == 1:
+        start_date, end_date = date_range[0], utcnow.date()
+    else:
+        start_date, end_date = utcnow.date() - timedelta(days=90), utcnow.date()
 
-    df = query(date_range)
+    df = query((start_date, end_date))
 
     # Show the number of matching permits
     st.caption(f"{len(df)} matching permits")

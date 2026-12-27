@@ -13,3 +13,9 @@ run:
 # Sync dependencies into the local virtualenv
 sync:
 	uv sync
+
+# Run linting, formatting, and type checks
+check:
+	uv run ruff check .
+	uv run ruff format --check .
+	uv run ty check .
