@@ -8,11 +8,8 @@ clean:
 
 # Run a local dev copy
 run:
-    source .venv/bin/activate && streamlit run main.py
+	uv run streamlit run main.py
 
-# Create a virtualenv for local development
-venv:
-	#!/usr/bin/env bash
-	python -m venv .venv
-	source ./.venv/bin/activate
-	pip install -r requirements.txt
+# Sync dependencies into the local virtualenv
+sync:
+	uv sync
