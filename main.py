@@ -13,7 +13,7 @@ import requests
 import streamlit as st
 
 
-@st.cache_data(ttl=3600)
+@st.cache_data(ttl=3600, refresh_mode="background")
 def query(
     date_range: tuple[date, date],
     max_per_page: int = 2000,
