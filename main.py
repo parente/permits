@@ -60,28 +60,14 @@ def query(
     )
 
 
-def reset_table() -> None:
-    """Clears a table selection by generating a new table ID.
-
-    There's no other way at present to clear a table selection in Streamlit."""
-    st.session_state.table_idx = st.session_state.get("table_idx", 0) + 1
-
-
-def on_table_select() -> None:
-    """Updates the selected dataframe row in state when a table row is selected."""
-    df = st.session_state.df
-    key = f"table_{st.session_state.get('table_idx', 0)}"
-    table = st.session_state[key]
-    if table.selection.rows:
-        st.session_state.selected_df = df.iloc[table.selection.rows]
-    elif "selected_df" in st.session_state:
-        del st.session_state.selected_df
+def on_view_click() -> None:
+    """Updates the selected dataframe row in state when a row's view button is clicked."""
+    click = st.session_state.view_click
+    st.session_state.selected_df = st.session_state.df.iloc[[click["row"]]]
 
 
 def on_map_select() -> None:
-    """Clears the table selection and updates the selected dataframe row in state when a map point
-    is selected."""
-    reset_table()
+    """Updates the selected dataframe row in state when a map point is selected."""
     df = st.session_state.df
     if "scatterplot" in st.session_state.map.selection.indices:
         st.session_state.selected_df = df.iloc[
@@ -92,8 +78,7 @@ def on_map_select() -> None:
 
 
 def on_filter_change() -> None:
-    """Clears all table and map selections when any of the initial filters change."""
-    reset_table()
+    """Clears all selections when any of the initial filters change."""
     if "df" in st.session_state:
         del st.session_state.df
     if "selected_df" in st.session_state:
@@ -173,15 +158,43 @@ def main() -> None:
 
     a, b = st.columns(2)
     with a:
-        # Show whole data frame in a table for selection
+        # Show whole data frame in a table with a one-click details button
         st.dataframe(
-            key=f"table_{st.session_state.get('table_idx', 0)}",
-            data=df,
+            data=df.assign(_view=":material/visibility:"),
+            column_order=[
+                "_view",
+                "ISSUE_DATE",
+                "DESCRIPTION",
+                "COMMENTS",
+                "TYPE",
+                "BLDB_ACTIVITY_1",
+                "BLD_Type",
+                "Occupancy",
+                "PmtStatus",
+            ],
+            column_config={
+                "_view": st.column_config.ButtonColumn(
+                    "",
+                    width="small",
+                    type="tertiary",
+                    pinned=True,
+                    on_click=on_view_click,
+                    key="view_click",
+                ),
+                "ISSUE_DATE": st.column_config.DatetimeColumn(
+                    "Date issued", format="YYYY-MM-DD HH:mm"
+                ),
+                "DESCRIPTION": "Description",
+                "COMMENTS": "Comments",
+                "TYPE": "Type",
+                "BLDB_ACTIVITY_1": "Activity",
+                "BLD_Type": "Building type",
+                "Occupancy": "Occupancy",
+                "PmtStatus": "Status",
+            },
             width="stretch",
             hide_index=True,
             height=500,
-            selection_mode="single-row",
-            on_select=on_table_select,
             alt="Table of matching Durham building permits",
         )
 
