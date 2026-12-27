@@ -3,7 +3,7 @@ name = "permits"
 version = "0.1.0"
 description = "A building permit viewer for the City of Durham, North Carolina."
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
     "pandas>=3.1.2",
     "streamlit>=1.69.0",
