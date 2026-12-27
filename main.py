@@ -180,17 +180,26 @@ def main() -> None:
     map_focus_df = (
         st.session_state.selected_df if "selected_df" in st.session_state else df
     )
-    longitude_range = map_focus_df.lon.max() - map_focus_df.lon.min()
-    latitude_range = map_focus_df.lat.max() - map_focus_df.lat.min()
-    angle = max(longitude_range, latitude_range)
-    zoom = min(max(math.log2(360 / angle), 8), 15) if angle else 15
+    latitude = map_focus_df.lat.mean()
+    longitude = map_focus_df.lon.mean()
+    if pd.isna(latitude) or pd.isna(longitude):
+        latitude, longitude, zoom = 35.9940, -78.8986, 11
+    else:
+        longitude_range = map_focus_df.lon.max() - map_focus_df.lon.min()
+        latitude_range = map_focus_df.lat.max() - map_focus_df.lat.min()
+        angle = max(longitude_range, latitude_range)
+        zoom = (
+            min(max(math.log2(360 / angle), 8), 15)
+            if angle and not pd.isna(angle)
+            else 15
+        )
 
     # Render a map of all the locations with lat, lon
     deck = pdk.Deck(
         map_style=None,
         initial_view_state=pdk.ViewState(
-            latitude=map_focus_df.lat.mean(),
-            longitude=map_focus_df.lon.mean(),
+            latitude=latitude,
+            longitude=longitude,
             zoom=zoom,
         ),
         layers=[
