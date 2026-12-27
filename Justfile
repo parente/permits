@@ -19,3 +19,7 @@ check:
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run ty check .
+
+# Install project-level Streamlit agent skills
+skills:
+	uv run streamlit skills --yes
