@@ -110,6 +110,8 @@ def main() -> None:
     utcnow = datetime.now(UTC)
     date_range = a.date_input(
         label="Date Issued",
+        key="date_range",
+        bind="query-params",
         min_value=datetime(2007, 1, 1),
         value=(utcnow.date() - timedelta(days=90), utcnow.date()),
         on_change=on_filter_change,
@@ -135,6 +137,8 @@ def main() -> None:
     with b:
         bld_type = st.multiselect(
             "Type",
+            key="bld_type",
+            bind="query-params",
             placeholder="Filter by building type",
             options=df.TYPE.drop_duplicates().sort_values(),
             on_change=on_filter_change,
@@ -142,6 +146,8 @@ def main() -> None:
     with c:
         activity = st.multiselect(
             "Activity",
+            key="activity",
+            bind="query-params",
             placeholder="Filter by activity",
             options=df.BLDB_ACTIVITY_1.drop_duplicates().sort_values(),
             on_change=on_filter_change,
@@ -149,6 +155,8 @@ def main() -> None:
     with d:
         text = st.text_input(
             "Text",
+            key="text",
+            bind="query-params",
             placeholder="Filter by description or comment text",
             on_change=on_filter_change,
         )
