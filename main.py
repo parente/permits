@@ -13,52 +13,13 @@ import pydeck as pdk
 import requests
 import streamlit as st
 
+from data import fetch_arcgis_permits
+
 
 @st.cache_data(ttl=3600, refresh_mode="background")
-def query(
-    date_range: tuple[date, date],
-    max_per_page: int = 2000,
-    max_pages: int = 100,
-) -> pd.DataFrame:
-    """Fetches GeoJSON pages of permit data from Durham's ArcGIS server."""
-    all_rows = []
-    for i in range(max_pages):
-        params = {
-            "outFields": "OBJECTID,ISSUE_DATE,DESCRIPTION,COMMENTS,TYPE,BLDB_ACTIVITY_1,BLD_Type,Occupancy,PmtStatus",
-            "outSR": 4326,
-            "resultOffset": i * max_per_page,
-            "resultRecordCount": max_per_page,
-            # https://developers.arcgis.com/rest/services-reference/enterprise/query-feature-service-layer/#date-time-queries
-            "where": f"ISSUE_DATE >= TIMESTAMP '{date_range[0]:%Y-%m-%d} 00:00:00' AND ISSUE_DATE <= TIMESTAMP '{date_range[1]:%Y-%m-%d} 23:59:59'",
-            "f": "json",
-        }
-        resp = requests.get(
-            "https://webgis2.durhamnc.gov/server/rest/services/PublicServices/Inspections/MapServer/12/query",
-            params=params,
-        )
-        resp.raise_for_status()
-
-        rows = [
-            {**row["attributes"], **row.get("geometry", {})}
-            for row in resp.json()["features"]
-        ]
-        all_rows.extend(rows)
-
-        if len(rows) < max_per_page:
-            break
-    else:
-        raise RuntimeError("max_pages exceeded")
-
-    df = pd.DataFrame(all_rows)
-    return (
-        (
-            df.assign(ISSUE_DATE=pd.to_datetime(df.ISSUE_DATE, unit="ms"))
-            .rename(columns={"x": "lon", "y": "lat"})
-            .sort_values("ISSUE_DATE", ascending=False)
-        )
-        if len(df)
-        else df
-    )
+def query(date_range: tuple[date, date]) -> pd.DataFrame:
+    """Fetches permit data from Durham's ArcGIS server."""
+    return fetch_arcgis_permits(date_range[0], date_range[1])
 
 
 @st.cache_data(ttl=86400)

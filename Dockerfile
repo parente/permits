@@ -11,7 +11,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project --no-dev
 
 COPY .streamlit/ .streamlit/
-COPY main.py ./
+COPY data.py main.py ./
 
 EXPOSE 8501
 
