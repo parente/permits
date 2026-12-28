@@ -116,16 +116,12 @@ def on_map_select() -> None:
         st.session_state.selected_df = df.iloc[
             map_state.selection.indices["scatterplot"]
         ]
-    elif "selected_df" in st.session_state:
-        del st.session_state.selected_df
 
 
 def on_filter_change() -> None:
-    """Clears all selections when any of the initial filters change."""
+    """Clears cached filtered data when any filter changes."""
     if "df" in st.session_state:
         del st.session_state.df
-    if "selected_df" in st.session_state:
-        del st.session_state.selected_df
 
 
 def main() -> None:
@@ -241,6 +237,11 @@ def main() -> None:
             df = df[haversine_miles(addr_lat, addr_lon, df.lat, df.lon) <= radius_mi]
 
     st.session_state.df = df
+    if (
+        "selected_df" in st.session_state
+        and not st.session_state.selected_df.index.isin(df.index).any()
+    ):
+        del st.session_state.selected_df
 
     a, b = st.columns(2)
     with a:
