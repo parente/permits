@@ -4,6 +4,7 @@ See https://live-durhamnc.opendata.arcgis.com/datasets/DurhamNC::all-building-pe
 data source details.
 """
 
+import logging
 import math
 from datetime import UTC, date, datetime, timedelta
 
@@ -15,6 +16,8 @@ import streamlit as st
 
 from data import fetch_arcgis_permits, load_year_from_tigris
 
+logger = logging.getLogger(__name__)
+
 
 @st.cache_data(ttl=3600, refresh_mode="background")
 def load_year(year: int) -> pd.DataFrame:
@@ -22,7 +25,10 @@ def load_year(year: int) -> pd.DataFrame:
     df = load_year_from_tigris(year)
     if df is not None:
         return df
-    return fetch_arcgis_permits(date(year, 1, 1), date(year, 12, 31))
+    logger.info("Falling back to ArcGIS for %d", year)
+    df = fetch_arcgis_permits(date(year, 1, 1), date(year, 12, 31))
+    logger.info("Fetched %d rows for %d from ArcGIS", len(df), year)
+    return df
 
 
 def query(date_range: tuple[date, date]) -> pd.DataFrame:
@@ -56,9 +62,12 @@ def geocode_address(address: str) -> tuple[float, float] | None:
     resp.raise_for_status()
     matches = resp.json().get("result", {}).get("addressMatches", [])
     if not matches:
+        logger.info("Geocode found no match for %r", query_addr)
         return None
     coords = matches[0]["coordinates"]
-    return float(coords["y"]), float(coords["x"])
+    lat, lon = float(coords["y"]), float(coords["x"])
+    logger.info("Geocoded %r -> (%.5f, %.5f)", query_addr, lat, lon)
+    return lat, lon
 
 
 def haversine_miles(
@@ -106,6 +115,10 @@ def on_filter_change() -> None:
 
 
 def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
     st.set_page_config(page_title="Durham, NC Permits", layout="wide")
     st.title("Durham, NC Permits")
 

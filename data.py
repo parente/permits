@@ -1,6 +1,7 @@
 """Shared data-fetching helpers for Durham, NC building permits."""
 
 import io
+import logging
 import os
 import time
 from datetime import date
@@ -10,6 +11,8 @@ import boto3
 import pandas as pd
 import requests
 from botocore.exceptions import ClientError
+
+logger = logging.getLogger(__name__)
 
 ARCGIS_URL = "https://webgis2.durhamnc.gov/server/rest/services/PublicServices/Inspections/MapServer/12/query"
 OUT_FIELDS = (
@@ -79,17 +82,31 @@ def upload_year_to_tigris(s3: Any, bucket: str, year: int, df: pd.DataFrame) -> 
 def load_year_from_tigris(year: int) -> pd.DataFrame | None:
     """Loads a yearly permit partition from Tigris, or None if missing/unconfigured."""
     if not tigris_configured():
+        logger.debug("Tigris not configured; skipping S3 read for %s", year)
         return None
     s3 = get_s3_client()
     bucket = os.environ["BUCKET_NAME"]
+    key = year_object_key(year)
     try:
-        resp = s3.get_object(Bucket=bucket, Key=year_object_key(year))
+        start = time.monotonic()
+        resp = s3.get_object(Bucket=bucket, Key=key)
+        df = pd.read_parquet(io.BytesIO(resp["Body"].read()))
+        logger.info(
+            "Loaded %d rows for %d from s3://%s/%s in %.2fs",
+            len(df),
+            year,
+            bucket,
+            key,
+            time.monotonic() - start,
+        )
+        return df
     except ClientError as exc:
         code = exc.response.get("Error", {}).get("Code", "")
         if code in {"404", "NoSuchKey", "NotFound"}:
+            logger.info("Object s3://%s/%s not found (%s)", bucket, key, code)
             return None
+        logger.error("Error reading s3://%s/%s (%s)", bucket, key, code)
         raise
-    return pd.read_parquet(io.BytesIO(resp["Body"].read()))
 
 
 def fetch_arcgis_permits(
@@ -169,6 +186,14 @@ def _get_json_with_retry(
         except (requests.RequestException, ValueError) as exc:
             last_exc = exc
             if attempt < max_retries - 1:
-                time.sleep(2**attempt)
+                delay = 2**attempt
+                logger.warning(
+                    "ArcGIS request failed (attempt %d/%d): %s; retrying in %ds",
+                    attempt + 1,
+                    max_retries,
+                    exc,
+                    delay,
+                )
+                time.sleep(delay)
     assert last_exc is not None
     raise last_exc
