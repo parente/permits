@@ -120,12 +120,12 @@ def main() -> None:
 
     # Show additional filters for permit type, activity, and comment/description text
     with b:
-        bld_type = st.pills(
+        bld_type = st.multiselect(
             "Building type",
             key="bld_type",
             bind="query-params",
+            placeholder="Filter by building type",
             options=df.TYPE.drop_duplicates().sort_values(),
-            selection_mode="multi",
             on_change=on_filter_change,
         )
     with c:
