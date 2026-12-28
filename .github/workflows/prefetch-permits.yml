@@ -1,0 +1,60 @@
+name: Prefetch Permits to Tigris
+
+on:
+  schedule:
+    # Nightly (~midnight EST): refresh current + previous year
+    - cron: "0 5 * * *"
+    # Weekly (Sunday ~1 AM EST): refresh current - 3 through current year
+    - cron: "0 6 * * 0"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Prefetch window (nightly, weekly, or backfill)"
+        required: true
+        type: choice
+        options:
+          - nightly
+          - weekly
+          - backfill
+        default: nightly
+      force:
+        description: "Overwrite existing partitions when mode is backfill"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: prefetch-permits
+  cancel-in-progress: false
+
+jobs:
+  prefetch:
+    name: Prefetch ArcGIS permits to Tigris
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen --no-dev
+      - name: Run prefetch script
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.TIGRIS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.TIGRIS_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL_S3: ${{ secrets.TIGRIS_ENDPOINT_URL }}
+          AWS_REGION: auto
+          BUCKET_NAME: ${{ secrets.TIGRIS_BUCKET_NAME }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            MODE="${{ inputs.mode }}"
+            EXTRA=""
+            if [ "${{ inputs.force }}" = "true" ]; then
+              EXTRA="--force"
+            fi
+          elif [ "${{ github.event.schedule }}" = "0 6 * * 0" ]; then
+            MODE="weekly"
+            EXTRA=""
+          else
+            MODE="nightly"
+            EXTRA=""
+          fi
+          echo "Running prefetch with mode=$MODE $EXTRA"
+          uv run --frozen --no-dev python prefetch.py --mode "$MODE" $EXTRA
