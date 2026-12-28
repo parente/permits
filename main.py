@@ -374,6 +374,8 @@ def main() -> None:
             st.markdown(f"**Description:** {row.DESCRIPTION or '—'}")
             if row.COMMENTS:
                 st.markdown(f"**Comments:** {row.COMMENTS}")
+    else:
+        st.caption("Click a row's eye icon or a map dot to view permit details.")
 
 
 if __name__ == "__main__":
