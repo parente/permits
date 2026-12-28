@@ -24,7 +24,7 @@ def query(
     all_rows = []
     for i in range(max_pages):
         params = {
-            "outFields": "ISSUE_DATE,DESCRIPTION,COMMENTS,TYPE,BLDB_ACTIVITY_1,BLD_Type,Occupancy,PmtStatus",
+            "outFields": "OBJECTID,ISSUE_DATE,DESCRIPTION,COMMENTS,TYPE,BLDB_ACTIVITY_1,BLD_Type,Occupancy,PmtStatus",
             "outSR": 4326,
             "resultOffset": i * max_per_page,
             "resultRecordCount": max_per_page,
@@ -103,7 +103,9 @@ def on_view_click() -> None:
     if "df" not in st.session_state:
         return
     click = st.session_state.view_click
-    st.session_state.selected_df = st.session_state.df.iloc[[click["row"]]]
+    selected = st.session_state.df.iloc[[click["row"]]]
+    st.session_state.selected_df = selected
+    st.query_params["permit"] = str(selected.OBJECTID.iloc[0])
 
 
 def on_map_select() -> None:
@@ -113,9 +115,9 @@ def on_map_select() -> None:
     df = st.session_state.df
     map_state = st.session_state[f"map_{st.session_state.get('map_idx', 0)}"]
     if "scatterplot" in map_state.selection.indices:
-        st.session_state.selected_df = df.iloc[
-            map_state.selection.indices["scatterplot"]
-        ]
+        selected = df.iloc[map_state.selection.indices["scatterplot"]]
+        st.session_state.selected_df = selected
+        st.query_params["permit"] = str(selected.OBJECTID.iloc[0])
 
 
 def on_filter_change() -> None:
@@ -227,6 +229,7 @@ def main() -> None:
             width="stretch",
         ):
             st.session_state.pop("selected_df", None)
+            st.query_params.pop("permit", None)
             st.session_state.map_idx = st.session_state.get("map_idx", 0) + 1
 
     if near_address.strip():
@@ -237,11 +240,16 @@ def main() -> None:
             df = df[haversine_miles(addr_lat, addr_lon, df.lat, df.lon) <= radius_mi]
 
     st.session_state.df = df
+    if "selected_df" not in st.session_state and "permit" in st.query_params:
+        matched = df[df.OBJECTID.astype(str) == st.query_params["permit"]]
+        if not matched.empty:
+            st.session_state.selected_df = matched.iloc[[0]]
     if (
         "selected_df" in st.session_state
         and not st.session_state.selected_df.index.isin(df.index).any()
     ):
         del st.session_state.selected_df
+        st.query_params.pop("permit", None)
 
     a, b = st.columns(2)
     with a:
