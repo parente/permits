@@ -1,11 +1,15 @@
 """Shared data-fetching helpers for Durham, NC building permits."""
 
+import io
+import os
 import time
 from datetime import date
 from typing import Any
 
+import boto3
 import pandas as pd
 import requests
+from botocore.exceptions import ClientError
 
 ARCGIS_URL = "https://webgis2.durhamnc.gov/server/rest/services/PublicServices/Inspections/MapServer/12/query"
 OUT_FIELDS = (
@@ -13,6 +17,79 @@ OUT_FIELDS = (
     "BLD_Type,Occupancy,PmtStatus"
 )
 USER_AGENT = "durham-permits/0.1 (https://github.com/parente/permits)"
+FIRST_YEAR = 2007
+
+
+def year_object_key(year: int) -> str:
+    """Returns the S3 object key for a yearly permit Parquet partition."""
+    return f"permits/{year}.parquet"
+
+
+def tigris_configured() -> bool:
+    """Returns True when all required Tigris S3 environment variables are set."""
+    required = (
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_ENDPOINT_URL_S3",
+        "BUCKET_NAME",
+    )
+    return all(os.environ.get(name) for name in required)
+
+
+def get_s3_client() -> Any:
+    """Builds a boto3 S3 client configured for Tigris."""
+    return boto3.client(
+        "s3",
+        endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
+        region_name=os.environ.get("AWS_REGION", "auto"),
+        aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+        aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+    )
+
+
+def object_exists(s3: Any, bucket: str, key: str) -> bool:
+    """Checks whether an object exists in S3/Tigris."""
+    try:
+        s3.head_object(Bucket=bucket, Key=key)
+        return True
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code", "")
+        if code in {"404", "NoSuchKey", "NotFound"}:
+            return False
+        raise
+
+
+def upload_year_to_tigris(s3: Any, bucket: str, year: int, df: pd.DataFrame) -> int:
+    """Serializes a yearly DataFrame to Parquet and uploads it to Tigris.
+
+    Returns the serialized byte size.
+    """
+    buf = io.BytesIO()
+    df.to_parquet(buf, index=False, compression="zstd")
+    payload = buf.getvalue()
+    s3.put_object(
+        Bucket=bucket,
+        Key=year_object_key(year),
+        Body=payload,
+        ContentType="application/vnd.apache.parquet",
+    )
+    return len(payload)
+
+
+def load_year_from_tigris(year: int) -> pd.DataFrame | None:
+    """Loads a yearly permit partition from Tigris, or None if missing/unconfigured."""
+    if not tigris_configured():
+        return None
+    s3 = get_s3_client()
+    bucket = os.environ["BUCKET_NAME"]
+    try:
+        resp = s3.get_object(Bucket=bucket, Key=year_object_key(year))
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code", "")
+        if code in {"404", "NoSuchKey", "NotFound"}:
+            return None
+        raise
+    return pd.read_parquet(io.BytesIO(resp["Body"].read()))
 
 
 def fetch_arcgis_permits(

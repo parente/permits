@@ -5,7 +5,9 @@ description = "A building permit viewer for the City of Durham, North Carolina."
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "boto3>=1.45.8",
     "pandas>=3.1.2",
+    "pyarrow>=26.0.1",
     "streamlit>=1.69.0",
 ]
 

@@ -20,6 +20,10 @@ check:
 	uv run ruff format --check .
 	uv run ty check .
 
+# Run a dry-run prefetch for the current and previous year
+prefetch-dry-run:
+	uv run python prefetch.py --mode nightly --dry-run
+
 # Install project-level Streamlit agent skills
 skills:
 	uv run streamlit skills --yes
