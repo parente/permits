@@ -1,4 +1,10 @@
-"""Shared data-fetching helpers for Durham, NC building permits."""
+"""Shared ArcGIS and Tigris S3 data helpers for Durham, NC building permits.
+
+Reads and writes yearly Parquet partitions at ``permits/{year}.parquet`` using
+the standard ``AWS_ACCESS_KEY_ID``, ``AWS_SECRET_ACCESS_KEY``,
+``AWS_ENDPOINT_URL_S3``, optional ``AWS_REGION`` (default ``"auto"``), and
+``BUCKET_NAME`` environment variables.
+"""
 
 import io
 import logging
@@ -80,7 +86,12 @@ def upload_year_to_tigris(s3: Any, bucket: str, year: int, df: pd.DataFrame) -> 
 
 
 def load_year_from_tigris(year: int) -> pd.DataFrame | None:
-    """Loads a yearly permit partition from Tigris, or None if missing/unconfigured."""
+    """Loads a yearly permit partition from Tigris.
+
+    Returns ``None`` only when Tigris env vars are unset or the object does not
+    exist (404 / NoSuchKey / NotFound). Authentication, authorization, and
+    network errors are re-raised so misconfigurations fail loudly.
+    """
     if not tigris_configured():
         logger.debug("Tigris not configured; skipping S3 read for %s", year)
         return None
@@ -141,6 +152,7 @@ def fetch_arcgis_permits(
         payload = _get_json_with_retry(
             session, params, timeout=timeout, max_retries=max_retries
         )
+        # ArcGIS returns HTTP 200 with an "error" payload for query-level failures
         if "error" in payload:
             raise RuntimeError(f"ArcGIS query error: {payload['error']}")
 

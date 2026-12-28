@@ -1,5 +1,9 @@
 """Dashboard for Durham, NC building permits.
 
+Loads yearly Parquet partitions from Tigris when configured (falling back to
+Durham's public ArcGIS MapServer otherwise) and supports URL-shareable filters,
+address-radius search, and synchronized table/map inspection.
+
 See https://live-durhamnc.opendata.arcgis.com/datasets/DurhamNC::all-building-permits/about for
 data source details.
 """
@@ -222,6 +226,7 @@ def main() -> None:
         ):
             st.session_state.pop("selected_df", None)
             st.query_params.pop("permit", None)
+            # Increment map key so Deck.gl remounts at the address initial_view_state
             st.session_state.map_idx = st.session_state.get("map_idx", 0) + 1
 
     if near_address.strip():
@@ -232,6 +237,7 @@ def main() -> None:
             df = df[haversine_miles(addr_lat, addr_lon, df.lat, df.lon) <= radius_mi]
 
     st.session_state.df = df
+    # Restore permit selection from URL when present and still within active filters
     if "selected_df" not in st.session_state and "permit" in st.query_params:
         matched = df[df.OBJECTID.astype(str) == st.query_params["permit"]]
         if not matched.empty:
