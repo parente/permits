@@ -29,6 +29,7 @@ Guidance for coding agents working in this repository.
 - **Checks** (`just check`): `uv run ruff check .`, `uv run ruff format --check .`, `uv run ty check .`.
   - Ruff selects `E`, `F`, `I`, `UP`, `B`, `SIM` with `E501` ignored. `ty` is enforced in CI.
 - **Tests** (`just test`): `uv run pytest` runs unit tests (`tests/test_data.py`) and `AppTest` smoke tests (`tests/test_app.py`). Runs in CI alongside `ruff` and `ty`.
+- **Mutation testing**: `uv run mutmut run` (configured in `pyproject.toml` under `[tool.mutmut]` for `data.py` and `prefetch.py`); inspect survivors with `uv run mutmut results` / `uv run mutmut show <name>`.
 - **Run locally**: `just run`. **Dry-run prefetch**: `just prefetch-dry-run`.
 - If `.agents/skills/developing-with-streamlit` is present (`just skills`), follow its guidance when editing Streamlit UI/state/caching code.
 
