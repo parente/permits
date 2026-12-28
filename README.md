@@ -15,3 +15,35 @@ capabilities and more. I find this app simpler and faster for my use cases:
 
 - What's being done to that building or lot I passed by recently?
 - What's coming to town?
+
+## Bootstrap
+
+1. **Create a private bucket and two scoped access keys** (Read-Only + Editor) at
+   [console.storage.dev](https://console.storage.dev) (endpoint: `https://t3.storage.dev`).
+
+2. **Set the read-only key on Fly.io:**
+
+   ```bash
+   fly secrets set --app durham-permits \
+     AWS_ACCESS_KEY_ID="<reader-access-key>" \
+     AWS_SECRET_ACCESS_KEY="<reader-secret-key>" \
+     AWS_ENDPOINT_URL_S3="https://t3.storage.dev" \
+     AWS_REGION="auto" \
+     BUCKET_NAME="<bucket-name>"
+   ```
+
+3. **Set GitHub Actions secrets** (deploy token + Tigris write key):
+
+   ```bash
+   fly tokens create deploy --app durham-permits | gh secret set FLY_API_TOKEN
+   gh secret set TIGRIS_ACCESS_KEY_ID --body "<writer-access-key>"
+   gh secret set TIGRIS_SECRET_ACCESS_KEY --body "<writer-secret-key>"
+   gh secret set TIGRIS_ENDPOINT_URL --body "https://t3.storage.dev"
+   gh secret set TIGRIS_BUCKET_NAME --body "<bucket-name>"
+   ```
+
+4. **Run the initial backfill** (2007–present):
+
+   ```bash
+   gh workflow run prefetch-permits.yml -f mode=backfill
+   ```
