@@ -396,3 +396,18 @@ def test_combine_and_filter_years() -> None:
         [f1, pd.DataFrame(), f2], date(2026, 1, 1), date(2026, 1, 15)
     )
     assert list(result["OBJECTID"]) == [3, 2]
+
+
+def test_clamp_date_range() -> None:
+    end = date(2026, 12, 27)
+    start_ok = date(2026, 9, 28)
+    assert data.clamp_date_range(start_ok, end) == (start_ok, end, False)
+
+    exact = date(2023, 12, 27)
+    assert data.clamp_date_range(exact, end) == (exact, end, False)
+
+    too_wide = date(2015, 1, 1)
+    clamped_start, clamped_end, was_clamped = data.clamp_date_range(too_wide, end)
+    assert was_clamped is True
+    assert clamped_end == end
+    assert (clamped_end - clamped_start).days == data.MAX_DATE_RANGE_DAYS

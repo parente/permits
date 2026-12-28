@@ -64,3 +64,15 @@ def test_app_restores_permit_from_query_param() -> None:
         at.run()
         assert not at.exception
         assert any("New restaurant fit-up" in m.value for m in at.markdown)
+
+
+def test_app_clamps_date_range_over_three_years() -> None:
+    df = _sample_df()
+    with patch("data.load_year_from_tigris", return_value=df) as mock_load:
+        at = AppTest.from_file(APP_PATH)
+        at.query_params["date_range"] = ["2010-01-01", "2026-12-27"]
+        at.run()
+        assert not at.exception
+        assert any("Date range capped to 3 years" in w.value for w in at.warning)
+        loaded_years = {call.args[0] for call in mock_load.call_args_list}
+        assert min(loaded_years) >= 2023

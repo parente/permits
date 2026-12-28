@@ -17,6 +17,7 @@ import pydeck as pdk
 import streamlit as st
 
 from data import (
+    clamp_date_range,
     combine_and_filter_years,
     fetch_arcgis_permits,
     geocode_census_address,
@@ -99,7 +100,7 @@ def main() -> None:
         min_value=datetime(2007, 1, 1),
         value=(utcnow.date() - timedelta(days=90), utcnow.date()),
         on_change=on_filter_change,
-        help="Defaults to the last 90 days",
+        help="Defaults to the last 90 days (max 3 years)",
     )
 
     # Use today's date for the upper bound if one is not selected
@@ -109,6 +110,13 @@ def main() -> None:
         start_date, end_date = date_range[0], utcnow.date()
     else:
         start_date, end_date = utcnow.date() - timedelta(days=90), utcnow.date()
+
+    start_date, end_date, was_clamped = clamp_date_range(start_date, end_date)
+    if was_clamped:
+        st.warning(
+            f"Date range capped to 3 years ({start_date:%Y-%m-%d} to {end_date:%Y-%m-%d}) "
+            "to stay within memory limits."
+        )
 
     df = query((start_date, end_date))
 

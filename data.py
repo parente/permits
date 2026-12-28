@@ -13,7 +13,7 @@ import logging
 import math
 import os
 import time
-from datetime import date
+from datetime import date, timedelta
 from typing import TYPE_CHECKING, TypedDict
 
 import boto3
@@ -37,6 +37,7 @@ OUT_FIELDS = (
 )
 USER_AGENT = "durham-permits/0.1 (https://github.com/parente/permits)"
 FIRST_YEAR = 2007
+MAX_DATE_RANGE_DAYS = 365 * 3 + 1
 
 
 class ArcGISFeature(TypedDict, total=False):
@@ -276,6 +277,18 @@ def haversine_miles(
         * np.sin(dlon / 2) ** 2
     )
     return 2 * r * np.arcsin(np.sqrt(a))
+
+
+def clamp_date_range(
+    start_date: date, end_date: date, max_days: int = MAX_DATE_RANGE_DAYS
+) -> tuple[date, date, bool]:
+    """Clamps [start_date, end_date] to at most max_days, preserving end_date.
+
+    Returns ``(clamped_start, end_date, was_clamped)``.
+    """
+    if (end_date - start_date).days > max_days:
+        return end_date - timedelta(days=max_days), end_date, True
+    return start_date, end_date, False
 
 
 def combine_and_filter_years(
