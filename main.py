@@ -233,7 +233,12 @@ def main() -> None:
                 get_color="[255, 90, 255, 160]",
                 pickable=True,
                 auto_highlight=True,
-                get_radius=700 / zoom,
+                get_radius=25,
+                radius_min_pixels=4,
+                radius_max_pixels=10,
+                stroked=True,
+                line_width_min_pixels=1,
+                get_line_color="[255, 255, 255, 180]",
             ),
         ],
     )
