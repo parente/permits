@@ -12,13 +12,17 @@ import logging
 import math
 from datetime import UTC, date, datetime, timedelta
 
-import numpy as np
 import pandas as pd
 import pydeck as pdk
-import requests
 import streamlit as st
 
-from data import fetch_arcgis_permits, load_year_from_tigris
+from data import (
+    combine_and_filter_years,
+    fetch_arcgis_permits,
+    geocode_census_address,
+    haversine_miles,
+    load_year_from_tigris,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,55 +43,13 @@ def query(date_range: tuple[date, date]) -> pd.DataFrame:
     """Loads and slices yearly permit partitions to the requested date range."""
     start_date, end_date = date_range
     frames = [load_year(year) for year in range(start_date.year, end_date.year + 1)]
-    non_empty = [frame for frame in frames if len(frame)]
-    if not non_empty:
-        return pd.DataFrame()
-    df = pd.concat(non_empty, ignore_index=True)
-    start_ts = pd.Timestamp(start_date)
-    end_ts = pd.Timestamp(end_date) + pd.Timedelta(days=1)
-    return df[df.ISSUE_DATE.between(start_ts, end_ts, inclusive="left")].sort_values(
-        "ISSUE_DATE", ascending=False
-    )
+    return combine_and_filter_years(frames, start_date, end_date)
 
 
 @st.cache_data(ttl=86400)
 def geocode_address(address: str) -> tuple[float, float] | None:
-    """Geocodes a Durham, NC street address using the US Census Geocoder."""
-    query_addr = address if "durham" in address.lower() else f"{address}, Durham, NC"
-    resp = requests.get(
-        "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress",
-        params={
-            "address": query_addr,
-            "benchmark": "Public_AR_Current",
-            "format": "json",
-        },
-        timeout=10,
-    )
-    resp.raise_for_status()
-    matches = resp.json().get("result", {}).get("addressMatches", [])
-    if not matches:
-        logger.info("Geocode found no match for %r", query_addr)
-        return None
-    coords = matches[0]["coordinates"]
-    lat, lon = float(coords["y"]), float(coords["x"])
-    logger.info("Geocoded %r -> (%.5f, %.5f)", query_addr, lat, lon)
-    return lat, lon
-
-
-def haversine_miles(
-    lat1: float, lon1: float, lat2: pd.Series, lon2: pd.Series
-) -> pd.Series:
-    """Returns the great-circle distance in miles from (lat1, lon1) to each (lat2, lon2)."""
-    r = 3958.8
-    dlat = np.radians(lat2 - lat1)
-    dlon = np.radians(lon2 - lon1)
-    a = (
-        np.sin(dlat / 2) ** 2
-        + math.cos(math.radians(lat1))
-        * np.cos(np.radians(lat2))
-        * np.sin(dlon / 2) ** 2
-    )
-    return 2 * r * np.arcsin(np.sqrt(a))
+    """Cached wrapper around the US Census Geocoder."""
+    return geocode_census_address(address)
 
 
 def on_view_click() -> None:

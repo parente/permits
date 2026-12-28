@@ -339,3 +339,60 @@ def test_prefetch_main_handles_empty_and_fetch_errors(
     ):
         assert prefetch.main(["--years", "2025", "2026"]) == 1
         upload.assert_not_called()
+
+
+def test_geocode_census_address() -> None:
+    hit = MagicMock()
+    hit.json.return_value = {
+        "result": {"addressMatches": [{"coordinates": {"x": -78.9, "y": 36.0}}]}
+    }
+    miss = MagicMock()
+    miss.json.return_value = {"result": {"addressMatches": []}}
+
+    with patch.object(data.requests, "get", return_value=hit) as mock_get:
+        assert data.geocode_census_address("101 City Hall Plaza") == (36.0, -78.9)
+        assert (
+            mock_get.call_args.kwargs["params"]["address"]
+            == "101 City Hall Plaza, Durham, NC"
+        )
+        assert data.geocode_census_address("101 Main St, Durham, NC") == (36.0, -78.9)
+        assert (
+            mock_get.call_args.kwargs["params"]["address"] == "101 Main St, Durham, NC"
+        )
+
+    with patch.object(data.requests, "get", return_value=miss):
+        assert data.geocode_census_address("nowhere") is None
+
+
+def test_haversine_miles() -> None:
+    lats = pd.Series([35.9940, 36.0085, 36.0085])
+    lons = pd.Series([-78.8986, -78.8986, -78.9165])
+    dists = data.haversine_miles(35.9940, -78.8986, lats, lons)
+    assert dists.iloc[0] == pytest.approx(0.0, abs=1e-6)
+    # 0.0145 degrees of latitude is ~1.002 miles
+    assert dists.iloc[1] == pytest.approx(1.002, abs=0.01)
+    # Diagonal point exercises both latitude and longitude terms (~1.415 miles)
+    assert dists.iloc[2] == pytest.approx(1.415, abs=0.01)
+
+
+def test_combine_and_filter_years() -> None:
+    assert (
+        data.combine_and_filter_years([], date(2026, 1, 1), date(2026, 1, 31)).empty
+        is True
+    )
+    f1 = pd.DataFrame(
+        [
+            {"OBJECTID": 1, "ISSUE_DATE": pd.Timestamp("2025-12-31 23:59:59")},
+            {"OBJECTID": 2, "ISSUE_DATE": pd.Timestamp("2026-01-01 00:00:00")},
+        ]
+    )
+    f2 = pd.DataFrame(
+        [
+            {"OBJECTID": 3, "ISSUE_DATE": pd.Timestamp("2026-01-15 12:00:00")},
+            {"OBJECTID": 4, "ISSUE_DATE": pd.Timestamp("2026-01-16 00:00:00")},
+        ]
+    )
+    result = data.combine_and_filter_years(
+        [f1, pd.DataFrame(), f2], date(2026, 1, 1), date(2026, 1, 15)
+    )
+    assert list(result["OBJECTID"]) == [3, 2]

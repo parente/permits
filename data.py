@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import io
 import logging
+import math
 import os
 import time
 from datetime import date
 from typing import TYPE_CHECKING, TypedDict
 
 import boto3
+import numpy as np
 import pandas as pd
 import requests
 from botocore.exceptions import ClientError
@@ -26,6 +28,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 ARCGIS_URL = "https://webgis2.durhamnc.gov/server/rest/services/PublicServices/Inspections/MapServer/12/query"
+CENSUS_GEOCODER_URL = (
+    "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
+)
 OUT_FIELDS = (
     "OBJECTID,ISSUE_DATE,DESCRIPTION,COMMENTS,TYPE,BLDB_ACTIVITY_1,"
     "BLD_Type,Occupancy,PmtStatus"
@@ -230,3 +235,59 @@ def _get_json_with_retry(
                 time.sleep(delay)
     assert last_exc is not None
     raise last_exc
+
+
+def geocode_census_address(
+    address: str, *, timeout: float = 10.0
+) -> tuple[float, float] | None:
+    """Geocodes a Durham, NC street address using the US Census Geocoder."""
+    query_addr = address if "durham" in address.lower() else f"{address}, Durham, NC"
+    resp = requests.get(
+        CENSUS_GEOCODER_URL,
+        params={
+            "address": query_addr,
+            "benchmark": "Public_AR_Current",
+            "format": "json",
+        },
+        timeout=timeout,
+    )
+    resp.raise_for_status()
+    matches = resp.json().get("result", {}).get("addressMatches", [])
+    if not matches:
+        logger.info("Geocode found no match for %r", query_addr)
+        return None
+    coords = matches[0]["coordinates"]
+    lat, lon = float(coords["y"]), float(coords["x"])
+    logger.info("Geocoded %r -> (%.5f, %.5f)", query_addr, lat, lon)
+    return lat, lon
+
+
+def haversine_miles(
+    lat1: float, lon1: float, lat2: pd.Series, lon2: pd.Series
+) -> pd.Series:
+    """Returns the great-circle distance in miles from (lat1, lon1) to each (lat2, lon2)."""
+    r = 3958.8
+    dlat = np.radians(lat2 - lat1)
+    dlon = np.radians(lon2 - lon1)
+    a = (
+        np.sin(dlat / 2) ** 2
+        + math.cos(math.radians(lat1))
+        * np.cos(np.radians(lat2))
+        * np.sin(dlon / 2) ** 2
+    )
+    return 2 * r * np.arcsin(np.sqrt(a))
+
+
+def combine_and_filter_years(
+    frames: list[pd.DataFrame], start_date: date, end_date: date
+) -> pd.DataFrame:
+    """Concatenates yearly DataFrames and slices inclusively to [start_date, end_date]."""
+    non_empty = [frame for frame in frames if len(frame)]
+    if not non_empty:
+        return pd.DataFrame()
+    df = pd.concat(non_empty, ignore_index=True)
+    start_ts = pd.Timestamp(start_date)
+    end_ts = pd.Timestamp(end_date) + pd.Timedelta(days=1)
+    return df[df.ISSUE_DATE.between(start_ts, end_ts, inclusive="left")].sort_values(
+        "ISSUE_DATE", ascending=False
+    )
