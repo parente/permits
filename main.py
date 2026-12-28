@@ -13,13 +13,31 @@ import pydeck as pdk
 import requests
 import streamlit as st
 
-from data import fetch_arcgis_permits
+from data import fetch_arcgis_permits, load_year_from_tigris
 
 
 @st.cache_data(ttl=3600, refresh_mode="background")
+def load_year(year: int) -> pd.DataFrame:
+    """Loads a calendar year of permits from Tigris, falling back to ArcGIS."""
+    df = load_year_from_tigris(year)
+    if df is not None:
+        return df
+    return fetch_arcgis_permits(date(year, 1, 1), date(year, 12, 31))
+
+
 def query(date_range: tuple[date, date]) -> pd.DataFrame:
-    """Fetches permit data from Durham's ArcGIS server."""
-    return fetch_arcgis_permits(date_range[0], date_range[1])
+    """Loads and slices yearly permit partitions to the requested date range."""
+    start_date, end_date = date_range
+    frames = [load_year(year) for year in range(start_date.year, end_date.year + 1)]
+    non_empty = [frame for frame in frames if len(frame)]
+    if not non_empty:
+        return pd.DataFrame()
+    df = pd.concat(non_empty, ignore_index=True)
+    start_ts = pd.Timestamp(start_date)
+    end_ts = pd.Timestamp(end_date) + pd.Timedelta(days=1)
+    return df[df.ISSUE_DATE.between(start_ts, end_ts, inclusive="left")].sort_values(
+        "ISSUE_DATE", ascending=False
+    )
 
 
 @st.cache_data(ttl=86400)
