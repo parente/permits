@@ -23,23 +23,34 @@ capabilities and more. I find this app simpler and faster for my use cases:
 
 2. **Set the read-only key on Fly.io:**
 
-   ```bash
+   ```zsh
+   read -rs "READER_KEY?Reader Access Key ID: "; echo
+   read -rs "READER_SECRET?Reader Secret Access Key: "; echo
+
    fly secrets set --app durham-permits \
-     AWS_ACCESS_KEY_ID="<reader-access-key>" \
-     AWS_SECRET_ACCESS_KEY="<reader-secret-key>" \
+     AWS_ACCESS_KEY_ID="$READER_KEY" \
+     AWS_SECRET_ACCESS_KEY="$READER_SECRET" \
      AWS_ENDPOINT_URL_S3="https://t3.storage.dev" \
      AWS_REGION="auto" \
      BUCKET_NAME="<bucket-name>"
+
+   unset READER_KEY READER_SECRET
    ```
 
 3. **Set GitHub Actions secrets** (deploy token + Tigris write key):
 
-   ```bash
+   ```zsh
    fly tokens create deploy --app durham-permits | gh secret set FLY_API_TOKEN
-   gh secret set TIGRIS_ACCESS_KEY_ID --body "<writer-access-key>"
-   gh secret set TIGRIS_SECRET_ACCESS_KEY --body "<writer-secret-key>"
+
+   read -rs "WRITER_KEY?Writer Access Key ID: "; echo
+   read -rs "WRITER_SECRET?Writer Secret Access Key: "; echo
+
+   print -rn -- "$WRITER_KEY" | gh secret set TIGRIS_ACCESS_KEY_ID
+   print -rn -- "$WRITER_SECRET" | gh secret set TIGRIS_SECRET_ACCESS_KEY
    gh secret set TIGRIS_ENDPOINT_URL --body "https://t3.storage.dev"
    gh secret set TIGRIS_BUCKET_NAME --body "<bucket-name>"
+
+   unset WRITER_KEY WRITER_SECRET
    ```
 
 4. **Run the initial backfill** (2007–present):
