@@ -75,3 +75,19 @@ back to querying ArcGIS directly.
    ```bash
    gh workflow run prefetch-permits.yml -f mode=backfill
    ```
+
+5. **Configure a custom subdomain**
+
+   ```bash
+   cf dns records create \
+     --zone parente.dev \
+     --body '{"type":"CNAME","name":"durham-permits","content":"durham-permits.fly.dev","proxied":false, "comment": "CLI created for https://github.com/parente/permits"}'
+   ```
+
+6. **Add a certificate for the custom domain**
+
+   ```bash
+   fly certs add durham-permits.parente.dev -a durham-permits
+   fly certs list
+   fly certs show durham-permits.parente.dev
+   ```
