@@ -1,4 +1,5 @@
 .venv
+mutants/
 *.csv
 *.pyc
 

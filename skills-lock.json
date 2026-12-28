@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "mutation-testing": {
+      "commit": "2f4f79f84d87bb52fa492874e2584be67ad04196",
+      "computedHash": "d8e84d48cf66523033ec725c1c1e717d4b81485efec8c18d3b32299a1956718e",
+      "skillPath": "plugins/mutation-testing/skills/mutation-testing/SKILL.md",
+      "source": "secondsky/claude-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -20,6 +20,10 @@ check:
 	uv run ruff format --check .
 	uv run ty check .
 
+# Run unit and Streamlit smoke tests
+test:
+	uv run pytest
+
 # Run a dry-run prefetch for the current and previous year
 prefetch-dry-run:
 	uv run python prefetch.py --mode nightly --dry-run
