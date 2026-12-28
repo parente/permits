@@ -6,17 +6,22 @@ the standard ``AWS_ACCESS_KEY_ID``, ``AWS_SECRET_ACCESS_KEY``,
 ``BUCKET_NAME`` environment variables.
 """
 
+from __future__ import annotations
+
 import io
 import logging
 import os
 import time
 from datetime import date
-from typing import Protocol, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 import boto3
 import pandas as pd
 import requests
 from botocore.exceptions import ClientError
+
+if TYPE_CHECKING:
+    from mypy_boto3_s3 import S3Client
 
 logger = logging.getLogger(__name__)
 
@@ -27,28 +32,6 @@ OUT_FIELDS = (
 )
 USER_AGENT = "durham-permits/0.1 (https://github.com/parente/permits)"
 FIRST_YEAR = 2007
-
-
-class ReadableBody(Protocol):
-    """Readable byte stream returned by S3 get_object."""
-
-    def read(self) -> bytes: ...
-
-
-class GetObjectResponse(TypedDict):
-    """Subset of an S3 get_object response."""
-
-    Body: ReadableBody
-
-
-class S3Client(Protocol):
-    """Minimal S3 client surface used for Tigris reads and writes."""
-
-    def head_object(self, *, Bucket: str, Key: str) -> object: ...
-    def put_object(
-        self, *, Bucket: str, Key: str, Body: bytes, ContentType: str
-    ) -> object: ...
-    def get_object(self, *, Bucket: str, Key: str) -> GetObjectResponse: ...
 
 
 class ArcGISFeature(TypedDict, total=False):
