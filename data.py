@@ -11,7 +11,7 @@ import logging
 import os
 import time
 from datetime import date
-from typing import Any
+from typing import Protocol, TypedDict
 
 import boto3
 import pandas as pd
@@ -27,6 +27,42 @@ OUT_FIELDS = (
 )
 USER_AGENT = "durham-permits/0.1 (https://github.com/parente/permits)"
 FIRST_YEAR = 2007
+
+
+class ReadableBody(Protocol):
+    """Readable byte stream returned by S3 get_object."""
+
+    def read(self) -> bytes: ...
+
+
+class GetObjectResponse(TypedDict):
+    """Subset of an S3 get_object response."""
+
+    Body: ReadableBody
+
+
+class S3Client(Protocol):
+    """Minimal S3 client surface used for Tigris reads and writes."""
+
+    def head_object(self, *, Bucket: str, Key: str) -> object: ...
+    def put_object(
+        self, *, Bucket: str, Key: str, Body: bytes, ContentType: str
+    ) -> object: ...
+    def get_object(self, *, Bucket: str, Key: str) -> GetObjectResponse: ...
+
+
+class ArcGISFeature(TypedDict, total=False):
+    """Subset of an ArcGIS feature JSON object."""
+
+    attributes: dict[str, object]
+    geometry: dict[str, float]
+
+
+class ArcGISResponse(TypedDict, total=False):
+    """Subset of an ArcGIS MapServer query JSON response."""
+
+    features: list[ArcGISFeature]
+    error: object
 
 
 def year_object_key(year: int) -> str:
@@ -45,7 +81,7 @@ def tigris_configured() -> bool:
     return all(os.environ.get(name) for name in required)
 
 
-def get_s3_client() -> Any:
+def get_s3_client() -> S3Client:
     """Builds a boto3 S3 client configured for Tigris."""
     return boto3.client(
         "s3",
@@ -56,7 +92,7 @@ def get_s3_client() -> Any:
     )
 
 
-def object_exists(s3: Any, bucket: str, key: str) -> bool:
+def object_exists(s3: S3Client, bucket: str, key: str) -> bool:
     """Checks whether an object exists in S3/Tigris."""
     try:
         s3.head_object(Bucket=bucket, Key=key)
@@ -68,7 +104,9 @@ def object_exists(s3: Any, bucket: str, key: str) -> bool:
         raise
 
 
-def upload_year_to_tigris(s3: Any, bucket: str, year: int, df: pd.DataFrame) -> int:
+def upload_year_to_tigris(
+    s3: S3Client, bucket: str, year: int, df: pd.DataFrame
+) -> int:
     """Serializes a yearly DataFrame to Parquet and uploads it to Tigris.
 
     Returns the serialized byte size.
@@ -131,7 +169,7 @@ def fetch_arcgis_permits(
     timeout: float = 30.0,
 ) -> pd.DataFrame:
     """Fetches GeoJSON pages of permit data from Durham's ArcGIS server."""
-    all_rows: list[dict[str, Any]] = []
+    all_rows: list[dict[str, object]] = []
     session = requests.Session()
     session.headers["User-Agent"] = USER_AGENT
 
@@ -157,8 +195,8 @@ def fetch_arcgis_permits(
             raise RuntimeError(f"ArcGIS query error: {payload['error']}")
 
         rows = [
-            {**row["attributes"], **row.get("geometry", {})}
-            for row in payload["features"]
+            {**row.get("attributes", {}), **row.get("geometry", {})}
+            for row in payload.get("features", [])
         ]
         all_rows.extend(rows)
 
@@ -187,7 +225,7 @@ def _get_json_with_retry(
     *,
     timeout: float,
     max_retries: int,
-) -> dict[str, Any]:
+) -> ArcGISResponse:
     """Performs a GET request against ArcGIS with exponential backoff."""
     last_exc: Exception | None = None
     for attempt in range(max_retries):
