@@ -4,11 +4,10 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
-
-concurrency:
-  group: fly-deploy
-  cancel-in-progress: false
 
 jobs:
   check:
@@ -26,6 +25,10 @@ jobs:
   deploy:
     name: Deploy to Fly.io
     needs: check
+    if: github.event_name != 'pull_request'
+    concurrency:
+      group: fly-deploy
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
