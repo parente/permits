@@ -100,12 +100,16 @@ def haversine_miles(
 
 def on_view_click() -> None:
     """Updates the selected dataframe row in state when a row's view button is clicked."""
+    if "df" not in st.session_state:
+        return
     click = st.session_state.view_click
     st.session_state.selected_df = st.session_state.df.iloc[[click["row"]]]
 
 
 def on_map_select() -> None:
     """Updates the selected dataframe row in state when a map point is selected."""
+    if "df" not in st.session_state:
+        return
     df = st.session_state.df
     map_state = st.session_state[f"map_{st.session_state.get('map_idx', 0)}"]
     if "scatterplot" in map_state.selection.indices:
@@ -276,7 +280,7 @@ def main() -> None:
             },
             width="stretch",
             hide_index=True,
-            height=500,
+            height=360,
             alt="Table of matching Durham building permits",
         )
 
@@ -354,18 +358,21 @@ def main() -> None:
             selection_mode="single-object",
             on_select=on_map_select,
             width="stretch",
+            height=360,
             alt="Map of matching Durham building permit locations",
         )
 
-    # Show the details of the selected table row or map point in a right-side drawer
+    # Show the details of the selected permit beneath the table and map
     if "selected_df" in st.session_state:
-        show_permit_details(st.session_state.selected_df)
-
-
-@st.dialog("Permit details", position="right")
-def show_permit_details(selected_df: pd.DataFrame) -> None:
-    """Displays the selected permit's fields in a side drawer."""
-    st.table(selected_df.T.astype(str))
+        row = st.session_state.selected_df.iloc[0]
+        with st.container(border=True):
+            st.caption(
+                f"{row.ISSUE_DATE:%Y-%m-%d %H:%M} · {row.TYPE} · {row.BLDB_ACTIVITY_1} · "
+                f"{row.BLD_Type} · {row.Occupancy} · Status: {row.PmtStatus or 'N/A'}"
+            )
+            st.markdown(f"**Description:** {row.DESCRIPTION or '—'}")
+            if row.COMMENTS:
+                st.markdown(f"**Comments:** {row.COMMENTS}")
 
 
 if __name__ == "__main__":
