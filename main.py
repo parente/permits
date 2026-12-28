@@ -28,7 +28,7 @@ from data import (
 logger = logging.getLogger(__name__)
 
 
-@st.cache_data(ttl=3600, refresh_mode="background")
+@st.cache_data(ttl=3600, max_entries=4, refresh_mode="background")
 def load_year(year: int) -> pd.DataFrame:
     """Loads a calendar year of permits from Tigris, falling back to ArcGIS."""
     df = load_year_from_tigris(year)
@@ -47,38 +47,37 @@ def query(date_range: tuple[date, date]) -> pd.DataFrame:
     return combine_and_filter_years(frames, start_date, end_date)
 
 
-@st.cache_data(ttl=86400)
+@st.cache_data(ttl=86400, max_entries=200)
 def geocode_address(address: str) -> tuple[float, float] | None:
     """Cached wrapper around the US Census Geocoder."""
     return geocode_census_address(address)
 
 
 def on_view_click() -> None:
-    """Updates the selected dataframe row in state when a row's view button is clicked."""
-    if "df" not in st.session_state:
+    """Updates the selected permit ID when a row's view button is clicked."""
+    ids = st.session_state.get("visible_objectids")
+    if not ids:
         return
     click = st.session_state.view_click
-    selected = st.session_state.df.iloc[[click["row"]]]
-    st.session_state.selected_df = selected
-    st.query_params["permit"] = str(selected.OBJECTID.iloc[0])
+    row_idx = click["row"]
+    if 0 <= row_idx < len(ids):
+        st.query_params["permit"] = str(ids[row_idx])
 
 
 def on_map_select() -> None:
-    """Updates the selected dataframe row in state when a map point is selected."""
-    if "df" not in st.session_state:
+    """Updates the selected permit ID when a map point is selected."""
+    ids = st.session_state.get("visible_objectids")
+    if not ids:
         return
-    df = st.session_state.df
     map_state = st.session_state[f"map_{st.session_state.get('map_idx', 0)}"]
-    if "scatterplot" in map_state.selection.indices:
-        selected = df.iloc[map_state.selection.indices["scatterplot"]]
-        st.session_state.selected_df = selected
-        st.query_params["permit"] = str(selected.OBJECTID.iloc[0])
+    indices = map_state.selection.indices.get("scatterplot", [])
+    if indices and 0 <= indices[0] < len(ids):
+        st.query_params["permit"] = str(ids[indices[0]])
 
 
 def on_filter_change() -> None:
-    """Clears cached filtered data when any filter changes."""
-    if "df" in st.session_state:
-        del st.session_state.df
+    """Clears cached visible row IDs when any filter changes."""
+    st.session_state.pop("visible_objectids", None)
 
 
 def main() -> None:
@@ -194,7 +193,6 @@ def main() -> None:
             disabled=addr_coords is None,
             width="stretch",
         ):
-            st.session_state.pop("selected_df", None)
             st.query_params.pop("permit", None)
             # Increment map key so Deck.gl remounts at the address initial_view_state
             st.session_state.map_idx = st.session_state.get("map_idx", 0) + 1
@@ -206,18 +204,15 @@ def main() -> None:
             addr_lat, addr_lon = addr_coords
             df = df[haversine_miles(addr_lat, addr_lon, df.lat, df.lon) <= radius_mi]
 
-    st.session_state.df = df
-    # Restore permit selection from URL when present and still within active filters
-    if "selected_df" not in st.session_state and "permit" in st.query_params:
+    # Store only lightweight OBJECTIDs in session state (no full DataFrame copies)
+    st.session_state.visible_objectids = df["OBJECTID"].tolist()
+    selected_df: pd.DataFrame | None = None
+    if "permit" in st.query_params:
         matched = df[df.OBJECTID.astype(str) == st.query_params["permit"]]
         if not matched.empty:
-            st.session_state.selected_df = matched.iloc[[0]]
-    if (
-        "selected_df" in st.session_state
-        and not st.session_state.selected_df.index.isin(df.index).any()
-    ):
-        del st.session_state.selected_df
-        st.query_params.pop("permit", None)
+            selected_df = matched.iloc[[0]]
+        else:
+            st.query_params.pop("permit", None)
 
     a, b = st.columns(2)
     with a:
@@ -261,11 +256,9 @@ def main() -> None:
             alt="Table of matching Durham building permits",
         )
 
-    # Calculate bounds-based zoom for the table selected subset only
-    map_focus_df = (
-        st.session_state.selected_df if "selected_df" in st.session_state else df
-    )
-    if addr_coords is not None and "selected_df" not in st.session_state:
+    # Calculate bounds-based zoom for the selected permit or filtered subset
+    map_focus_df = selected_df if selected_df is not None else df
+    if addr_coords is not None and selected_df is None:
         latitude, longitude = addr_coords
     else:
         latitude = map_focus_df.lat.mean()
@@ -340,8 +333,8 @@ def main() -> None:
         )
 
     # Show the details of the selected permit beneath the table and map
-    if "selected_df" in st.session_state:
-        row = st.session_state.selected_df.iloc[0]
+    if selected_df is not None:
+        row = selected_df.iloc[0]
         with st.container(border=True):
             st.caption(
                 f"{row.ISSUE_DATE:%Y-%m-%d %H:%M} · {row.TYPE} · {row.BLDB_ACTIVITY_1} · "

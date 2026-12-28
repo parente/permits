@@ -38,6 +38,15 @@ OUT_FIELDS = (
 USER_AGENT = "durham-permits/0.1 (https://github.com/parente/permits)"
 FIRST_YEAR = 2007
 MAX_DATE_RANGE_DAYS = 365 * 3 + 1
+CATEGORY_COLUMNS = ("TYPE", "BLDB_ACTIVITY_1", "BLD_Type", "Occupancy", "PmtStatus")
+
+
+def _optimize_dtypes(df: pd.DataFrame) -> pd.DataFrame:
+    """Casts low-cardinality string columns to category dtype to reduce RAM usage."""
+    for col in CATEGORY_COLUMNS:
+        if col in df.columns:
+            df[col] = df[col].astype("category")
+    return df
 
 
 class ArcGISFeature(TypedDict, total=False):
@@ -128,7 +137,7 @@ def load_year_from_tigris(year: int) -> pd.DataFrame | None:
     try:
         start = time.monotonic()
         resp = s3.get_object(Bucket=bucket, Key=key)
-        df = pd.read_parquet(io.BytesIO(resp["Body"].read()))
+        df = _optimize_dtypes(pd.read_parquet(io.BytesIO(resp["Body"].read())))
         logger.info(
             "Loaded %d rows for %d from s3://%s/%s in %.2fs",
             len(df),
@@ -198,7 +207,7 @@ def fetch_arcgis_permits(
 
     df = pd.DataFrame(all_rows)
     return (
-        (
+        _optimize_dtypes(
             df.assign(ISSUE_DATE=pd.to_datetime(df.ISSUE_DATE, unit="ms"))
             .rename(columns={"x": "lon", "y": "lat"})
             .sort_values("ISSUE_DATE", ascending=False)
@@ -298,7 +307,7 @@ def combine_and_filter_years(
     non_empty = [frame for frame in frames if len(frame)]
     if not non_empty:
         return pd.DataFrame()
-    df = pd.concat(non_empty, ignore_index=True)
+    df = _optimize_dtypes(pd.concat(non_empty, ignore_index=True))
     start_ts = pd.Timestamp(start_date)
     end_ts = pd.Timestamp(end_date) + pd.Timedelta(days=1)
     return df[df.ISSUE_DATE.between(start_ts, end_ts, inclusive="left")].sort_values(
