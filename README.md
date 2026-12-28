@@ -16,6 +16,23 @@ capabilities and more. I find this app simpler and faster for my use cases:
 - What's being done to that building or lot I passed by recently?
 - What's coming to town?
 
+## Data & Caching
+
+To avoid hitting Durham's ArcGIS server on every cold start, a scheduled GitHub Actions workflow
+([prefetch-permits.yml](.github/workflows/prefetch-permits.yml)) caches yearly Parquet partitions
+(`permits/YYYY.parquet`) in Tigris object storage:
+
+- **Nightly** (`0 5 * * *` UTC): refreshes the current and previous year.
+- **Weekly** (`0 6 * * 0` UTC): refreshes the trailing 4-year window (`current_year - 3` through
+  `current_year`).
+- **Archive**: partitions older than 3 years are left untouched after the initial backfill.
+
+Requests identify themselves with `User-Agent: durham-permits/0.1 (https://github.com/parente/permits)`,
+pause `0.25s` between paginated calls, retry transiently with exponential backoff, and refuse to
+overwrite an existing partition with an empty response. In production the app reads from Tigris
+(with 1-hour in-memory caching and background refresh); locally without Tigris credentials it falls
+back to querying ArcGIS directly.
+
 ## Bootstrap
 
 1. **Create a private bucket and two scoped access keys** (Read-Only + Editor) at
