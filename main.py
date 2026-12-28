@@ -7,6 +7,7 @@ data source details.
 import math
 from datetime import UTC, date, datetime, timedelta
 
+import numpy as np
 import pandas as pd
 import pydeck as pdk
 import requests
@@ -60,6 +61,43 @@ def query(
     )
 
 
+@st.cache_data(ttl=86400)
+def geocode_address(address: str) -> tuple[float, float] | None:
+    """Geocodes a Durham, NC street address using the US Census Geocoder."""
+    query_addr = address if "durham" in address.lower() else f"{address}, Durham, NC"
+    resp = requests.get(
+        "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress",
+        params={
+            "address": query_addr,
+            "benchmark": "Public_AR_Current",
+            "format": "json",
+        },
+        timeout=10,
+    )
+    resp.raise_for_status()
+    matches = resp.json().get("result", {}).get("addressMatches", [])
+    if not matches:
+        return None
+    coords = matches[0]["coordinates"]
+    return float(coords["y"]), float(coords["x"])
+
+
+def haversine_miles(
+    lat1: float, lon1: float, lat2: pd.Series, lon2: pd.Series
+) -> pd.Series:
+    """Returns the great-circle distance in miles from (lat1, lon1) to each (lat2, lon2)."""
+    r = 3958.8
+    dlat = np.radians(lat2 - lat1)
+    dlon = np.radians(lon2 - lon1)
+    a = (
+        np.sin(dlat / 2) ** 2
+        + math.cos(math.radians(lat1))
+        * np.cos(np.radians(lat2))
+        * np.sin(dlon / 2) ** 2
+    )
+    return 2 * r * np.arcsin(np.sqrt(a))
+
+
 def on_view_click() -> None:
     """Updates the selected dataframe row in state when a row's view button is clicked."""
     click = st.session_state.view_click
@@ -69,9 +107,10 @@ def on_view_click() -> None:
 def on_map_select() -> None:
     """Updates the selected dataframe row in state when a map point is selected."""
     df = st.session_state.df
-    if "scatterplot" in st.session_state.map.selection.indices:
+    map_state = st.session_state[f"map_{st.session_state.get('map_idx', 0)}"]
+    if "scatterplot" in map_state.selection.indices:
         st.session_state.selected_df = df.iloc[
-            st.session_state.map.selection.indices["scatterplot"]
+            map_state.selection.indices["scatterplot"]
         ]
     elif "selected_df" in st.session_state:
         del st.session_state.selected_df
@@ -147,7 +186,7 @@ def main() -> None:
         )
 
     # Perform all other filtering locally
-    st.session_state.df = df = df[
+    df = df[
         (df.TYPE.isin(bld_type) if bld_type else True)
         & (df.BLDB_ACTIVITY_1.isin(activity) if activity else True)
         & (
@@ -155,6 +194,49 @@ def main() -> None:
             | df.COMMENTS.str.contains(text, case=False)
         )
     ]
+
+    # Optional address + radius filter
+    addr_col, rad_col, center_col = st.columns([3, 1, 0.4], vertical_alignment="bottom")
+    with addr_col:
+        near_address = st.text_input(
+            "Near address",
+            key="near_address",
+            bind="query-params",
+            placeholder="Filter near an address (e.g. 101 City Hall Plaza)",
+            on_change=on_filter_change,
+        )
+    addr_coords = (
+        geocode_address(near_address.strip()) if near_address.strip() else None
+    )
+    with rad_col:
+        radius_mi = st.selectbox(
+            "Radius (miles)",
+            key="radius_mi",
+            bind="query-params",
+            options=[0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0],
+            index=2,
+            disabled=addr_coords is None,
+            on_change=on_filter_change,
+        )
+    with center_col:
+        if st.button(
+            "",
+            icon=":material/my_location:",
+            help="Center map on entered address",
+            disabled=addr_coords is None,
+            width="stretch",
+        ):
+            st.session_state.pop("selected_df", None)
+            st.session_state.map_idx = st.session_state.get("map_idx", 0) + 1
+
+    if near_address.strip():
+        if addr_coords is None:
+            st.warning("Address not found in Durham, NC.")
+        else:
+            addr_lat, addr_lon = addr_coords
+            df = df[haversine_miles(addr_lat, addr_lon, df.lat, df.lon) <= radius_mi]
+
+    st.session_state.df = df
 
     a, b = st.columns(2)
     with a:
@@ -202,8 +284,11 @@ def main() -> None:
     map_focus_df = (
         st.session_state.selected_df if "selected_df" in st.session_state else df
     )
-    latitude = map_focus_df.lat.mean()
-    longitude = map_focus_df.lon.mean()
+    if addr_coords is not None and "selected_df" not in st.session_state:
+        latitude, longitude = addr_coords
+    else:
+        latitude = map_focus_df.lat.mean()
+        longitude = map_focus_df.lon.mean()
     if pd.isna(latitude) or pd.isna(longitude):
         latitude, longitude, zoom = 35.9940, -78.8986, 11
     else:
@@ -216,6 +301,41 @@ def main() -> None:
             else 15
         )
 
+    layers = [
+        pdk.Layer(
+            "ScatterplotLayer",
+            data=df,
+            id="scatterplot",
+            get_position="[lon, lat]",
+            get_color="[255, 90, 255, 160]",
+            pickable=True,
+            auto_highlight=True,
+            get_radius=25,
+            radius_min_pixels=4,
+            radius_max_pixels=10,
+            stroked=True,
+            line_width_min_pixels=1,
+            get_line_color="[255, 255, 255, 180]",
+        ),
+    ]
+    if addr_coords is not None:
+        layers.append(
+            pdk.Layer(
+                "ScatterplotLayer",
+                data=pd.DataFrame([{"lat": addr_coords[0], "lon": addr_coords[1]}]),
+                id="address_marker",
+                get_position="[lon, lat]",
+                get_color="[0, 210, 255, 230]",
+                pickable=False,
+                get_radius=40,
+                radius_min_pixels=7,
+                radius_max_pixels=14,
+                stroked=True,
+                line_width_min_pixels=2,
+                get_line_color="[255, 255, 255, 255]",
+            )
+        )
+
     # Render a map of all the locations with lat, lon
     deck = pdk.Deck(
         map_style=None,
@@ -224,28 +344,12 @@ def main() -> None:
             longitude=longitude,
             zoom=zoom,
         ),
-        layers=[
-            pdk.Layer(
-                "ScatterplotLayer",
-                data=df,
-                id="scatterplot",
-                get_position="[lon, lat]",
-                get_color="[255, 90, 255, 160]",
-                pickable=True,
-                auto_highlight=True,
-                get_radius=25,
-                radius_min_pixels=4,
-                radius_max_pixels=10,
-                stroked=True,
-                line_width_min_pixels=1,
-                get_line_color="[255, 255, 255, 180]",
-            ),
-        ],
+        layers=layers,
     )
 
     with b:
         st.pydeck_chart(
-            key="map",
+            key=f"map_{st.session_state.get('map_idx', 0)}",
             pydeck_obj=deck,
             selection_mode="single-object",
             on_select=on_map_select,
