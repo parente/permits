@@ -32,7 +32,7 @@ jobs:
     name: Prefetch ArcGIS permits to Tigris
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - run: uv sync --frozen --no-dev
       - name: Run prefetch script
